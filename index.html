@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Songo Online</title>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.2/dist/peerjs.min.js"></script>
+<style>
+:root{
+  --wood-dark:#5c3a21;
+  --wood:#8a5a2c;
+  --pit:#3e2517;
+  --seed:#f4e4c1;
+  --accent:#e0a458;
+  --good:#7bbf6a;
+  --bad:#d9685c;
+}
+*{box-sizing:border-box; font-family:'Trebuchet MS', Verdana, sans-serif;}
+body{
+  margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+  background:linear-gradient(135deg,#2d1b0e,#4a2c17);
+  color:#f4e4c1; padding:16px;
+}
+.game-container{max-width:820px; width:100%; text-align:center;}
+h1{margin:0 0 10px; font-size:2.2em; letter-spacing:4px; color:var(--accent); text-shadow:2px 2px 4px rgba(0,0,0,.5);}
+
+/* Lobby */
+#lobby{background:var(--wood-dark); border-radius:14px; padding:24px; border:2px solid var(--accent);}
+#lobby h2{margin-top:0;}
+#lobby .options{display:flex; flex-direction:column; gap:18px; align-items:center;}
+.lobby-box{background:rgba(0,0,0,.2); border-radius:10px; padding:16px; width:100%; max-width:340px;}
+.code-display{
+  font-size:1.6em; font-weight:bold; letter-spacing:2px; background:var(--pit);
+  border-radius:8px; padding:10px; margin:10px 0; color:var(--seed); word-break:break-all;
+}
+input[type="text"]{
+  font-size:1.1em; padding:10px; border-radius:8px; border:2px solid var(--accent);
+  background:#2d1b0e; color:#f4e4c1; width:100%; text-align:center; text-transform:uppercase;
+  letter-spacing:2px;
+}
+.divider{opacity:.6; margin:4px 0;}
+
+/* Game */
+.scoreboard{display:flex; justify-content:space-between; margin-bottom:10px; font-size:1.05em; gap:10px;}
+.score{flex:1; padding:8px 14px; border-radius:8px; background:var(--wood-dark); border:2px solid var(--accent); transition:box-shadow .2s;}
+.score.active{box-shadow:0 0 14px var(--accent);}
+.score.me{border-color:var(--good);}
+.board{
+  background:linear-gradient(160deg, var(--wood), var(--wood-dark));
+  border-radius:18px; padding:16px;
+  box-shadow:inset 0 0 20px rgba(0,0,0,.5), 0 8px 20px rgba(0,0,0,.4);
+  border:6px solid var(--wood-dark);
+}
+.row{display:flex; justify-content:space-between; gap:8px; margin:6px 0;}
+.pit{
+  flex:1; aspect-ratio:1; border-radius:50%;
+  background:radial-gradient(circle at 30% 30%, #6b4226, var(--pit));
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  border:3px solid #2c1a0e; position:relative;
+  transition:transform .15s, box-shadow .15s;
+  min-height:60px;
+}
+.pit .seeds{font-size:1.3em; font-weight:bold; color:var(--seed);}
+.pit .label{font-size:.65em; color:#caa57a; position:absolute; top:4px;}
+.pit.playable{cursor:pointer; box-shadow:0 0 0 3px var(--accent);}
+.pit.playable:hover{transform:scale(1.06); box-shadow:0 0 12px var(--accent);}
+.pit.opp-hole1::after{
+  content:'⊘'; position:absolute; bottom:4px; right:6px; font-size:.65em; color:#b08968;
+}
+.pit.captured{animation:flash .6s ease;}
+@keyframes flash{
+  0%{background:radial-gradient(circle, gold, var(--pit));}
+  100%{background:radial-gradient(circle at 30% 30%, #6b4226, var(--pit));}
+}
+.status{margin:14px 0; font-size:1.05em; min-height:2.6em; line-height:1.4;}
+.conn-status{font-size:.9em; opacity:.8; margin-bottom:6px;}
+.conn-status.ok{color:var(--good);}
+.conn-status.bad{color:var(--bad);}
+button{
+  background:var(--accent); color:#2d1b0e; border:none; padding:10px 24px; border-radius:8px;
+  font-size:1em; font-weight:bold; cursor:pointer; margin:6px;
+}
+button:hover{background:#f0bf7a;}
+button:disabled{opacity:.5; cursor:default;}
+details{margin-top:16px; background:var(--wood-dark); border-radius:8px; padding:10px 14px; text-align:left;}
+summary{cursor:pointer; font-weight:bold;}
+details p, details li{font-size:.88em; line-height:1.5;}
+#gameArea{display:none;}
+@media(max-width:480px){
+  .pit .seeds{font-size:1em;}
+  .pit .label{font-size:.55em;}
+  h1{font-size:1.6em;}
+}
+</style>
+</head>
+<body>
+<div class="game-container">
+  <h1>SONGO</h1>
+
+  <div id="lobby">
+    <h2>Play Online (2 devices)</h2>
+    <p>One player hosts a game and shares the code. The other player enters it to connect.</p>
+    <div class="options">
+      <div class="lobby-box">
+        <button id="hostBtn">Host a Game</button>
+        <div id="hostInfo" style="display:none">
+          <p>Share this code with your opponent:</p>
+          <div class="code-display" id="roomCode"></div>
+          <button id="copyBtn">Copy Code</button>
+          <p id="hostStatus">Waiting for opponent to join…</p>
+        </div>
+      </div>
+      <div class="divider">— or —</div>
+      <div class="lobby-box">
+        <input type="text" id="joinCode" placeholder="Enter code">
+        <button id="joinBtn" style="margin-top:10px;">Join Game</button>
+        <p id="joinStatus"></p>
+      </div>
+    </div>
+  </div>
+
+  <div id="gameArea">
+    <div class="conn-status ok" id="connStatus">Connected</div>
+    <div class="scoreboard">
+      <div class="score" id="scoreBoxA">Player 1 (South) — <span id="scoreA">0</span></div>
+      <div class="score" id="scoreBoxB">Player 2 (North) — <span id="scoreB">0</span></div>
+    </div>
+    <div class="board">
+      <div class="row top-row" id="topRow"></div>
+      <div class="row bottom-row" id="bottomRow"></div>
+    </div>
+    <div class="status" id="status">Loading…</div>
+    <button id="restartBtn">New Game</button>
+  </div>
+
+  <details>
+    <summary>How to play</summary>
+    <ul>
+      <li>Each of the 14 holes starts with 5 seeds. First to capture 40 seeds wins.</li>
+      <li>The bottom row is Player 1 (South), the top row is Player 2 (North). Holes are labeled A1–A7 and B1–B7 in sowing order. A1/B1 (marked with ⊘) can never be captured.</li>
+      <li>On your turn, click a highlighted hole on your own side. Its seeds are sown one-by-one into consecutive holes around the loop.</li>
+      <li>If you sow 14+ seeds, your starting hole is skipped, and any seeds beyond the first 13 are placed only into the opponent's holes.</li>
+      <li>If your last seed lands in an opponent's hole (not their Hole 1) and brings it to 2, 3, or 4 seeds, you capture it — and keep checking backward for a chain of more 2/3/4 holes.</li>
+      <li>If you complete a full lap (14+ seeds) and your last seed lands exactly on the opponent's Hole 1, you capture just that 1 seed.</li>
+      <li>A capture is cancelled if it would leave the opponent with zero seeds on their side.</li>
+      <li>You normally can't play your Hole 7 if it holds only 1 or 2 seeds. If forced to (opponent's side is empty, no other option), those seeds go straight to the opponent's score.</li>
+      <li>If the opponent's side is empty, you must send seeds over — at least 7 if possible, otherwise the maximum possible. If no move can reach, the game ends.</li>
+      <li>The game also ends if fewer than 10 seeds remain on the board, with remaining seeds going to whichever side they sit on. If neither player reached 40, it's a draw.</li>
+    </ul>
+    <p><b>Connection note:</b> this uses a peer-to-peer connection (WebRTC via PeerJS). It works on most home/mobile networks. If a connection won't establish (rare, usually strict corporate/school firewalls), try a different network.</p>
+  </details>
+</div>
+
+<script>
+/* ============ GAME ENGINE ============ */
+const TOP_ORDER=[7,8,9,10,11,12,13];
+const BOTTOM_ORDER=[6,5,4,3,2,1,0];
+
+let board, scores, turn, gameOver, lastCaptured, currentNote;
+
+const ownRange = p => p==='A' ? [0,1,2,3,4,5,6] : [7,8,9,10,11,12,13];
+const oppRange = p => p==='A' ? [7,8,9,10,11,12,13] : [0,1,2,3,4,5,6];
+const opp1Index = p => p==='A' ? 7 : 0;
+const hole7Index = p => p==='A' ? 6 : 13;
+const otherPlayer = p => p==='A' ? 'B' : 'A';
+const holeLabel = (owner, idx) => owner==='A' ? ('A'+(idx+1)) : ('B'+(idx-6));
+
+function initGame(){
+  board=new Array(14).fill(5);
+  scores={A:0,B:0};
+  turn='A';
+  gameOver=false;
+  lastCaptured=[];
+  currentNote='';
+}
+
+function getSowPositions(player, start, seeds){
+  const positions=[];
+  let ptr=(start+1)%14;
+  const firstLoop=Math.min(seeds,13);
+  for(let i=0;i<firstLoop;i++){ positions.push(ptr); ptr=(ptr+1)%14; }
+  let remaining=seeds-13;
+  const opp=oppRange(player);
+  while(remaining>0){
+    if(opp.includes(ptr)){ positions.push(ptr); remaining--; }
+    ptr=(ptr+1)%14;
+  }
+  return positions;
+}
+
+function seedsToOpponent(player, start){
+  const seeds=board[start];
+  if(seeds===0) return 0;
+  const positions=getSowPositions(player,start,seeds);
+  const opp=oppRange(player);
+  return positions.filter(p=>opp.includes(p)).length;
+}
+
+function getValidMoves(){
+  const player=turn;
+  const own=ownRange(player);
+  const opp=oppRange(player);
+  const oppTotal=opp.reduce((s,i)=>s+board[i],0);
+  const hole7=hole7Index(player);
+  const nonEmpty=own.filter(i=>board[i]>0);
+
+  if(nonEmpty.length===0) return {moves:[], reason:'noOwnSeeds'};
+
+  if(oppTotal===0){
+    const withCounts=nonEmpty.map(i=>({i,cnt:seedsToOpponent(player,i)}));
+    const sevenPlus=withCounts.filter(m=>m.cnt>=7);
+    let forcedSet;
+    if(sevenPlus.length>0) forcedSet=sevenPlus;
+    else{
+      const maxCnt=Math.max(...withCounts.map(m=>m.cnt));
+      if(maxCnt===0) return {moves:[], reason:'solidarityImpossible'};
+      forcedSet=withCounts.filter(m=>m.cnt===maxCnt);
+    }
+    return {moves:forcedSet.map(m=>m.i), reason:'solidarity'};
+  }
+
+  let candidates=nonEmpty.filter(i=> !(i===hole7 && (board[i]===1||board[i]===2)) );
+  if(candidates.length===0) return {moves:[hole7], reason:'forcedHole7'};
+  return {moves:candidates, reason:'normal'};
+}
+
+function makeMove(holeIndex){
+  const player=turn;
+  const validity=getValidMoves();
+  if(!validity.moves.includes(holeIndex)) return false;
+
+  const seeds=board[holeIndex];
+  board[holeIndex]=0;
+  const positions=getSowPositions(player,holeIndex,seeds);
+  for(const p of positions) board[p]+=1;
+
+  const opp=oppRange(player);
+  const opp1=opp1Index(player);
+  const lastPos=positions[positions.length-1];
+  const hole7=hole7Index(player);
+  let captured=0;
+  let note='';
+  lastCaptured=[];
+
+  if((validity.reason==='forcedHole7'||validity.reason==='solidarity') && holeIndex===hole7 && (seeds===1||seeds===2)){
+    for(const p of positions) board[p]-=1;
+    scores[otherPlayer(player)]+=seeds;
+    note=`Hole 7 rule: ${seeds} seed${seeds>1?'s':''} go straight to the opponent's score.`;
+  } else if(opp.includes(lastPos)){
+    if(seeds>=14 && lastPos===opp1){
+      board[lastPos]-=1;
+      captured+=1;
+      lastCaptured=[lastPos];
+      note="Full lap! 1 seed harvested from the opponent's Hole 1.";
+    } else if(lastPos!==opp1){
+      let pos=lastPos;
+      const toCapture=[];
+      while(pos!==opp1 && opp.includes(pos) && [2,3,4].includes(board[pos])){
+        toCapture.push(pos);
+        pos--;
+      }
+      if(toCapture.length>0){
+        const totalCap=toCapture.reduce((s,i)=>s+board[i],0);
+        const oppRemain=opp.reduce((s,i)=>s+board[i],0)-totalCap;
+        if(oppRemain===0){
+          note="Capture blocked — it would leave the opponent with no seeds.";
+        } else {
+          for(const i of toCapture){ captured+=board[i]; board[i]=0; }
+          lastCaptured=toCapture;
+          note=`Captured ${captured} seed${captured>1?'s':''}!`;
+        }
+      }
+    }
+  }
+  scores[player]+=captured;
+
+  turn=otherPlayer(player);
+
+  if(scores.A>=40||scores.B>=40){
+    finishGame(false, note);
+    return true;
+  }
+  const total=board.reduce((a,b)=>a+b,0);
+  if(total<10){
+    finishGame(true, note);
+    return true;
+  }
+  const nextValidity=getValidMoves();
+  if(nextValidity.reason==='solidarityImpossible'||nextValidity.reason==='noOwnSeeds'){
+    finishGame(true, note);
+    return true;
+  }
+
+  currentNote=note;
+  return true;
+}
+
+function finishGame(redistribute, note){
+  if(redistribute){
+    scores.A+=ownRange('A').reduce((s,i)=>s+board[i],0);
+    scores.B+=ownRange('B').reduce((s,i)=>s+board[i],0);
+    for(let i=0;i<14;i++) board[i]=0;
+  }
+  gameOver=true;
+  let result;
+  if(scores.A>=40) result='Player 1 (South) wins!';
+  else if(scores.B>=40) result='Player 2 (North) wins!';
+  else result="Draw — neither player reached 40.";
+  currentNote=(note?note+' — ':'')+`Game over! Final score ${scores.A} - ${scores.B}. ${result}`;
+}
+
+/* ============ RENDERING ============ */
+function render(){
+  document.getElementById('scoreA').textContent=scores.A;
+  document.getElementById('scoreB').textContent=scores.B;
+  document.getElementById('scoreBoxA').classList.toggle('active', turn==='A'&&!gameOver);
+  document.getElementById('scoreBoxB').classList.toggle('active', turn==='B'&&!gameOver);
+  document.getElementById('scoreBoxA').classList.toggle('me', myRole==='A');
+  document.getElementById('scoreBoxB').classList.toggle('me', myRole==='B');
+
+  const validity=gameOver? {moves:[]} : getValidMoves();
+
+  const topRow=document.getElementById('topRow');
+  const bottomRow=document.getElementById('bottomRow');
+  topRow.innerHTML='';
+  bottomRow.innerHTML='';
+
+  TOP_ORDER.forEach(idx=>topRow.appendChild(makePit(idx, validity)));
+  BOTTOM_ORDER.forEach(idx=>bottomRow.appendChild(makePit(idx, validity)));
+
+  let status;
+  const myName = myRole==='A' ? 'Player 1 (South)' : 'Player 2 (North)';
+  if(!gameOver){
+    const turnName= turn==='A'?'Player 1 (South)':'Player 2 (North)';
+    let extra='';
+    if(validity.reason==='solidarity') extra=' — forced move (opponent has no seeds)';
+    if(validity.reason==='forcedHole7') extra=' — only Hole 7 is available';
+    const whoText = turn===myRole ? `Your turn (${myName})` : `${turnName}'s turn — waiting…`;
+    status=(currentNote?currentNote+' — ':'')+whoText+extra;
+  } else {
+    status=currentNote + ` You are ${myName}.`;
+  }
+  document.getElementById('status').textContent=status;
+}
+
+function makePit(idx, validity){
+  const div=document.createElement('div');
+  div.className='pit';
+  const owner = idx<=6 ? 'A':'B';
+  if(!gameOver && owner===turn && owner===myRole && validity.moves.includes(idx)) div.classList.add('playable');
+  if(lastCaptured.includes(idx)) div.classList.add('captured');
+
+  if(idx===opp1Index('A') || idx===opp1Index('B')) div.classList.add('opp-hole1');
+
+  const label=document.createElement('div');
+  label.className='label';
+  label.textContent=holeLabel(owner, idx);
+  const seeds=document.createElement('div');
+  seeds.className='seeds';
+  seeds.textContent=board[idx];
+
+  div.appendChild(label);
+  div.appendChild(seeds);
+
+  div.onclick=()=>onPitClick(idx);
+  return div;
+}
+
+/* ============ NETWORKING ============ */
+let peer=null, conn=null, isHost=false, myRole=null;
+
+function generateCode(){
+  const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let s='';
+  for(let i=0;i<5;i++) s+=chars[Math.floor(Math.random()*chars.length)];
+  return 'songo-'+s;
+}
+
+function showGameArea(){
+  document.getElementById('lobby').style.display='none';
+  document.getElementById('gameArea').style.display='block';
+}
+
+function sendState(){
+  if(conn && conn.open){
+    conn.send({type:'state', board, scores, turn, gameOver, lastCaptured, note:currentNote});
+  }
+}
+
+function setConnStatus(text, ok){
+  const el=document.getElementById('connStatus');
+  el.textContent=text;
+  el.className='conn-status '+(ok?'ok':'bad');
+}
+
+function setupConnection(){
+  conn.on('open', ()=>{
+    setConnStatus('Connected to opponent', true);
+    if(isHost){
+      initGame();
+      showGameArea();
+      render();
+      sendState();
+    }
+  });
+
+  conn.on('data', data=>{
+    if(data.type==='state'){
+      board=data.board; scores=data.scores; turn=data.turn;
+      gameOver=data.gameOver; lastCaptured=data.lastCaptured||[];
+      currentNote=data.note||'';
+      showGameArea();
+      render();
+    } else if(data.type==='move'){
+      if(isHost && turn==='B' && !gameOver){
+        makeMove(data.hole);
+        render();
+        sendState();
+      }
+    } else if(data.type==='restart'){
+      if(isHost){
+        initGame();
+        render();
+        sendState();
+      }
+    }
+  });
+
+  conn.on('close', ()=>{
+    setConnStatus('Opponent disconnected.', false);
+  });
+
+  conn.on('error', err=>{
+    setConnStatus('Connection error: '+err, false);
+  });
+}
+
+function onPitClick(idx){
+  if(gameOver) return;
+  if(turn!==myRole) return;
+  const validity=getValidMoves();
+  if(!validity.moves.includes(idx)) return;
+
+  if(isHost){
+    makeMove(idx);
+    render();
+    sendState();
+  } else {
+    if(conn && conn.open) conn.send({type:'move', hole:idx});
+  }
+}
+
+document.getElementById('hostBtn').onclick=()=>{
+  isHost=true; myRole='A';
+  document.getElementById('hostBtn').disabled=true;
+  const code=generateCode();
+  peer=new Peer(code);
+
+  peer.on('open', id=>{
+    document.getElementById('roomCode').textContent=id;
+    document.getElementById('hostInfo').style.display='block';
+  });
+
+  peer.on('connection', c=>{
+    conn=c;
+    document.getElementById('hostStatus').textContent='Opponent connected!';
+    setupConnection();
+  });
+
+  peer.on('error', err=>{
+    if(String(err).includes('unavailable-id')){
+      // retry with a new code
+      peer.destroy();
+      document.getElementById('hostBtn').disabled=false;
+      document.getElementById('hostBtn').click();
+    } else {
+      document.getElementById('hostStatus').textContent='Error: '+err;
+    }
+  });
+};
+
+document.getElementById('copyBtn').onclick=()=>{
+  const code=document.getElementById('roomCode').textContent;
+  navigator.clipboard.writeText(code).then(()=>{
+    document.getElementById('copyBtn').textContent='Copied!';
+    setTimeout(()=>document.getElementById('copyBtn').textContent='Copy Code',1500);
+  });
+};
+
+document.getElementById('joinBtn').onclick=()=>{
+  const code=document.getElementById('joinCode').value.trim().toLowerCase();
+  if(!code) return;
+  isHost=false; myRole='B';
+  document.getElementById('joinBtn').disabled=true;
+  document.getElementById('joinStatus').textContent='Connecting…';
+
+  peer=new Peer();
+  peer.on('open', ()=>{
+    conn=peer.connect(code, {reliable:true});
+    setupConnection();
+    conn.on('error', err=>{
+      document.getElementById('joinStatus').textContent='Could not connect: '+err;
+      document.getElementById('joinBtn').disabled=false;
+    });
+  });
+  peer.on('error', err=>{
+    document.getElementById('joinStatus').textContent='Error: '+err;
+    document.getElementById('joinBtn').disabled=false;
+  });
+};
+
+document.getElementById('restartBtn').onclick=()=>{
+  if(isHost){
+    initGame();
+    render();
+    sendState();
+  } else if(conn && conn.open){
+    conn.send({type:'restart'});
+  }
+};
+</script>
+</body>
+</html>
